@@ -301,10 +301,10 @@ async function bumpCurrent() {
 /* ---------- 読みの自動入力（韓国語） ---------- */
 let readManual = false; // 読みを自分で書き換えたら、自動入力で上書きしない
 function readHint(w, r, manual) {
-  const url = 'https://ko.dict.naver.com/#/search?query=' + encodeURIComponent(w);
+  const url = 'https://korean.dict.naver.com/kojadict/#/search?query=' + encodeURIComponent(w);
   const head = manual ? `規則での計算結果: ${esc(r.text)}` : '発音の規則から自動入力しました（長音 ː は付きません）';
   return head + r.notes.map(n => `<br><span class="warn">※ ${esc(n)}</span>`).join('') +
-    `<br><a href="${esc(url)}" target="_blank" rel="noopener">Naver辞書で確認 ↗</a>`;
+    `<br><a href="${esc(url)}" target="_blank" rel="noopener">Naver韓国語辞書で確認 ↗</a>`;
 }
 function autoRead() {
   const w = $('#nWord').value.trim(), h = $('#nReadHint');
