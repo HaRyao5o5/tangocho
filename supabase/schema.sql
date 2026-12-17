@@ -23,6 +23,13 @@ create table if not exists public.words (
 create unique index if not exists words_user_word_key on public.words (user_id, lower(word));
 create index if not exists words_user_id_idx on public.words (user_id);
 
+-- 1.5 アプリ（Data API）からこのテーブルを使えるようにする ----------------
+-- 2026年5月30日以降に作られた Supabase プロジェクトでは、新しいテーブルが
+-- 自動ではアプリから見えなくなったため、明示的に許可が必要です。
+-- ログインしていない人（anon）には何も許可しません。
+grant select, insert, update, delete on table public.words to authenticated;
+grant select, insert, update, delete on table public.words to service_role;
+
 -- 2. 行レベルセキュリティ：自分の単語だけ読み書きできる -------------------
 alter table public.words enable row level security;
 

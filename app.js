@@ -35,9 +35,12 @@ function errMsg(e) {
   const code = e && (e.code || e.status);
   const m = String((e && e.message) || '');
   if (code === '23505') return 'その単語はすでに登録されています';
+  if (code === '42501') return 'データベースの権限が足りません（Supabase の設定を確認してください）';
+  if (code === '42P01' || code === 'PGRST205') return 'データベースに words テーブルがありません（schema.sql を実行してください）';
   if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(m)) return 'ネットに接続できません。電波を確認してください';
   if (/JWT|token/i.test(m)) return 'ログインの有効期限が切れました。ログインし直してください';
-  return '保存に失敗しました。もう一度試してください';
+  console.error('tangocho:', e);
+  return '保存に失敗しました。もう一度試してください' + (code ? `（${code}）` : '');
 }
 function setStatus(msg) { const el = $('#status'); el.textContent = msg || ''; el.hidden = !msg; }
 function ago(t) {
