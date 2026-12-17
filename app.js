@@ -298,11 +298,33 @@ async function bumpCurrent() {
   const st = $('#hStamp'); st.classList.remove('pop'); void st.offsetWidth; st.classList.add('pop');
   toast(`「${w.word}」${words.get(w.id) ? words.get(w.id).lookups : ''}回目`);
 }
+/* ---------- 読みの自動入力（韓国語） ---------- */
+let readManual = false; // 読みを自分で書き換えたら、自動入力で上書きしない
+function readHint(w, r, manual) {
+  const url = 'https://ko.dict.naver.com/#/search?query=' + encodeURIComponent(w);
+  const head = manual ? `規則での計算結果: ${esc(r.text)}` : '発音の規則から自動入力しました（長音 ː は付きません）';
+  return head + r.notes.map(n => `<br><span class="warn">※ ${esc(n)}</span>`).join('') +
+    `<br><a href="${esc(url)}" target="_blank" rel="noopener">Naver辞書で確認 ↗</a>`;
+}
+function autoRead() {
+  const w = $('#nWord').value.trim(), h = $('#nReadHint');
+  if (newLang !== 'ko' || !/[가-힣]/.test(w) || !window.koPron) {
+    if (!readManual) $('#nRead').value = '';
+    h.hidden = true; return;
+  }
+  const r = window.koPron(w);
+  if (!readManual) $('#nRead').value = r.text;
+  h.innerHTML = readHint(w, r, readManual); h.hidden = false;
+}
+$('#nRead').addEventListener('input', () => { readManual = $('#nRead').value.trim() !== ''; });
+
 q.addEventListener('input', () => {
   const v = q.value.trim();
   counted = '';
+  if (!v) readManual = false; // 検索欄を空にしたら、次の単語はまた自動で入れる
   $('#nWord').value = v;
   const d = detect(v); if (d) { newLang = d; setPressed($('#nLang'), d); }
+  autoRead();
   renderLook();
 });
 q.addEventListener('keydown', e => {
@@ -320,8 +342,8 @@ function pickWord(e) {
 }
 $('#suggList').addEventListener('click', pickWord);
 $('#home').addEventListener('click', pickWord);
-$('#nLang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { newLang = b.dataset.l; setPressed($('#nLang'), newLang); } });
-$('#nWord').addEventListener('input', () => { const d = detect($('#nWord').value); if (d) { newLang = d; setPressed($('#nLang'), d); } });
+$('#nLang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { newLang = b.dataset.l; setPressed($('#nLang'), newLang); autoRead(); } });
+$('#nWord').addEventListener('input', () => { const d = detect($('#nWord').value); if (d) { newLang = d; setPressed($('#nLang'), d); } autoRead(); });
 $('#nMean').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('#newf').requestSubmit(); }
 });
@@ -336,6 +358,7 @@ $('#newf').addEventListener('submit', async e => {
   if (ok) {
     toast(`「${word}」を登録しました`);
     $('#newf').reset(); setPressed($('#nLang'), newLang); q.value = ''; counted = '';
+    readManual = false; $('#nReadHint').hidden = true;
     renderLook(); q.focus();
   }
 });
@@ -402,7 +425,7 @@ function openSheet(id) {
   editId = id; editLang = okLang(w.lang);
   $('#eWord').value = w.word || ''; $('#eMean').value = w.meaning || ''; $('#eRead').value = w.reading || ''; $('#eNote').value = w.note || '';
   $('#eMast').checked = !!w.mastered; setPressed($('#eLang'), editLang);
-  $('#eSpeak').hidden = !canSpeak; disarm(); sheetCount();
+  $('#eSpeak').hidden = !canSpeak; $('#eReadHint').hidden = true; disarm(); sheetCount();
   if (!sheet.open) sheet.showModal();
 }
 function sheetCount() {
@@ -416,6 +439,12 @@ $('#eLang').addEventListener('click', e => { const b = e.target.closest('button'
 $('#eMinus').addEventListener('click', () => { const w = words.get(editId); if (w && w.lookups > 0) bump(editId, -1); });
 $('#ePlus').addEventListener('click', () => { if (words.get(editId)) bump(editId, 1); });
 $('#eSpeak').addEventListener('click', () => speak($('#eWord').value.trim(), editLang));
+$('#eAuto').addEventListener('click', () => {
+  const w = $('#eWord').value.trim(), h = $('#eReadHint');
+  if (editLang !== 'ko' || !/[가-힣]/.test(w) || !window.koPron) { toast('自動入力できるのは韓国語の単語だけです'); return; }
+  const r = window.koPron(w);
+  $('#eRead').value = r.text; h.innerHTML = readHint(w, r, false); h.hidden = false;
+});
 $('#eClose').addEventListener('click', () => sheet.close());
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 sheet.addEventListener('close', () => { editId = null; disarm(); });

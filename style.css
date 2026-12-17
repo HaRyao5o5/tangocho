@@ -88,6 +88,11 @@ nav.tabs button[aria-current=page]{color:var(--ind2);font-weight:700}
 .frow{display:flex;gap:8px;flex-wrap:wrap}
 .frow .pri,.frow .ind{flex:1 1 140px}
 textarea{min-height:64px;resize:vertical}
+.hint{font-size:13px;color:var(--mute);margin:-4px 0 0;line-height:1.5}
+.hint a{color:var(--ind2)}
+.hint .warn{color:var(--red)}
+.rrow{display:flex;gap:8px}
+.rrow button{flex:none}
 .sum{display:flex;gap:24px;flex-wrap:wrap;margin:4px 0 10px}
 .sum div{font-size:13px;color:var(--mute)}
 .sum div b{display:block;font-size:30px;line-height:1.1;color:var(--ink)}

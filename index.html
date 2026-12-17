@@ -88,7 +88,8 @@
         <div class="fl">意味</div>
         <input id="nMean" enterkeyhint="done" placeholder="日本語の意味">
         <div class="fl">読み・発音（任意）</div>
-        <input id="nRead" placeholder="例: サラン / xuéxí">
+        <input id="nRead" placeholder="例: 각찔 / xuéxí">
+        <p class="hint" id="nReadHint" hidden></p>
         <div class="fl">メモ・例文（任意）</div>
         <textarea id="nNote"></textarea>
         <div class="frow">
@@ -156,7 +157,8 @@
     <div class="fl">意味</div>
     <input id="eMean">
     <div class="fl">読み・発音</div>
-    <input id="eRead">
+    <div class="rrow"><input id="eRead"><button type="button" id="eAuto">自動入力</button></div>
+    <p class="hint" id="eReadHint" hidden></p>
     <div class="fl">メモ・例文</div>
     <textarea id="eNote"></textarea>
     <div class="cntrow">
@@ -193,6 +195,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="/config.js"></script>
+<script src="/ko-pron.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
