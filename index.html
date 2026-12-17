@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>単語帳</title>
+<meta name="description" content="韓国語・中国語のわからなかった単語を登録して、調べた回数を数えながら覚える単語帳">
+<meta name="theme-color" content="#1f3c88">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="単語帳">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+KR:wght@600&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-tab="look">
+
+<header>
+  <h1>単語帳</h1>
+  <div class="seg" id="langSeg" role="group" aria-label="言語" hidden>
+    <button data-l="all" aria-pressed="true">すべて</button>
+    <button data-l="ko" aria-pressed="false">韓国語</button>
+    <button data-l="zh" aria-pressed="false">中国語</button>
+  </div>
+  <button id="acctBtn" aria-label="アカウント" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+</header>
+
+<!-- ===== ログイン ===== -->
+<section id="auth" hidden>
+  <form id="authForm" autocomplete="on">
+    <h2 id="aTitle">ログイン</h2>
+    <p class="mute" id="aLead">PCとiPhoneで同じアカウントにログインすると、同じ単語帳が使えます。</p>
+    <div class="fl" id="aEmailL">メールアドレス</div>
+    <input id="aEmail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" required>
+    <div class="fl" id="aPassL">パスワード（6文字以上）</div>
+    <input id="aPass" type="password" autocomplete="current-password" minlength="6" required>
+    <p class="err" id="aErr" role="alert" hidden></p>
+    <p class="mute" id="aInfo" role="status" hidden></p>
+    <button type="submit" class="ind" id="aSubmit">ログイン</button>
+    <button type="button" class="linkbtn" id="aMode">アカウントを作る</button>
+    <button type="button" class="linkbtn" id="aForgot">パスワードを忘れた</button>
+  </form>
+</section>
+
+<main id="app" hidden>
+
+<!-- ===== 調べる ===== -->
+<section id="look">
+  <div class="sband">
+    <label for="q">わからなかった単語を入力</label>
+    <input id="q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="例: 사랑 / 学习">
+    <p>登録済みなら Enter で「調べた回数」を記録、未登録ならその場で登録できます</p>
+  </div>
+  <div class="pad">
+    <div id="status" role="status" hidden></div>
+
+    <div id="hit" class="card hit" hidden>
+      <div>
+        <span class="tag" id="hTag"></span>
+        <p class="big" id="hWord"></p>
+        <p class="read" id="hRead"></p>
+      </div>
+      <div class="stamp" id="hStamp" aria-label="調べた回数"><b id="hCount">0</b><small>回</small></div>
+      <p class="mean" id="hMean"></p>
+      <p class="note" id="hNote"></p>
+      <p class="when" id="hWhen"></p>
+      <div class="acts">
+        <button class="pri" id="hBump">調べた ＋1</button>
+        <button id="hSpeak" hidden>発音</button>
+        <button id="hEdit">編集</button>
+      </div>
+    </div>
+
+    <form id="newf" class="card" hidden autocomplete="off">
+      <h3 id="nTitle">新しい単語を登録</h3>
+      <div class="fg">
+        <div class="fl">単語</div>
+        <input id="nWord" required>
+        <div class="lrow" id="nLang" role="group" aria-label="言語">
+          <button type="button" data-l="ko" aria-pressed="true">韓国語</button>
+          <button type="button" data-l="zh" aria-pressed="false">中国語</button>
+        </div>
+        <div class="fl">意味</div>
+        <input id="nMean" enterkeyhint="done" placeholder="日本語の意味">
+        <div class="fl">読み・発音（任意）</div>
+        <input id="nRead" placeholder="例: サラン / xuéxí">
+        <div class="fl">メモ・例文（任意）</div>
+        <textarea id="nNote"></textarea>
+        <div class="frow">
+          <button type="submit" class="pri" id="nSave">登録する</button>
+        </div>
+      </div>
+    </form>
+
+    <div id="sugg" hidden><h3>近い単語</h3><div class="chips" id="suggList"></div></div>
+
+    <div id="home"></div>
+  </div>
+</section>
+
+<!-- ===== 一覧 ===== -->
+<section id="list" class="pad">
+  <div class="lhead">
+    <input id="lf" type="search" placeholder="一覧から探す" autocomplete="off">
+    <select id="sortBy" aria-label="並び順">
+      <option value="lookups">調べた回数が多い順</option>
+      <option value="last">最近調べた順</option>
+      <option value="created">登録が新しい順</option>
+      <option value="abc">単語順</option>
+    </select>
+  </div>
+  <div class="sum" id="sum"></div>
+  <div id="rows"></div>
+  <div class="foot">
+    <button id="copyTsv">全単語をコピー（表計算に貼れる形式）</button>
+  </div>
+</section>
+
+<!-- ===== 学習 ===== -->
+<section id="study" class="pad">
+  <div class="sopt">
+    <select id="sDir" aria-label="出題の向き">
+      <option value="w2m">単語 → 意味</option>
+      <option value="m2w">意味 → 単語</option>
+    </select>
+    <label><input type="checkbox" id="sAll">覚えた単語も出す</label>
+  </div>
+  <div class="fc" id="fc"></div>
+  <div class="sbtn" id="sBtns"></div>
+  <div class="prog" id="sProg"></div>
+  <p class="keys">キー操作: Space で答え ／ ← まだ ／ → わかった</p>
+</section>
+
+<nav class="tabs" aria-label="画面">
+  <button data-t="look" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>調べる</button>
+  <button data-t="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>一覧</button>
+  <button data-t="study"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>学習</button>
+</nav>
+</main>
+
+<!-- ===== 編集 ===== -->
+<dialog id="sheet">
+  <form class="dl" id="ef" autocomplete="off">
+    <h2>単語を編集</h2>
+    <div class="fl">単語</div>
+    <input id="eWord" required>
+    <div class="lrow" id="eLang" role="group" aria-label="言語">
+      <button type="button" data-l="ko" aria-pressed="true">韓国語</button>
+      <button type="button" data-l="zh" aria-pressed="false">中国語</button>
+    </div>
+    <div class="fl">意味</div>
+    <input id="eMean">
+    <div class="fl">読み・発音</div>
+    <input id="eRead">
+    <div class="fl">メモ・例文</div>
+    <textarea id="eNote"></textarea>
+    <div class="cntrow">
+      <span class="mute">調べた回数</span>
+      <button type="button" id="eMinus" aria-label="1回減らす">−</button>
+      <b id="eCount">0</b>
+      <button type="button" id="ePlus" aria-label="1回増やす">＋</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="eMast">覚えた（学習で出さない）</label>
+    <p class="mute" id="eStat" style="margin:0;font-size:13px"></p>
+    <div class="frow">
+      <button type="submit" class="ind" id="eSave">保存</button>
+      <button type="button" id="eSpeak" hidden>発音</button>
+      <button type="button" id="eDel">削除</button>
+      <button type="button" id="eClose">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== アカウント ===== -->
+<dialog id="acct">
+  <div class="dl">
+    <h2>アカウント</h2>
+    <p style="margin:0" id="acctEmail"></p>
+    <p class="mute" style="margin:0;font-size:14px">ログアウトすると、この端末に残っている単語の控えも消えます。データ本体はSupabaseに残ります。</p>
+    <div class="frow">
+      <button type="button" class="ind" id="logout">ログアウト</button>
+      <button type="button" id="acctClose">閉じる</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
