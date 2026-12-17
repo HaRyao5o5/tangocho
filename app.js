@@ -70,6 +70,9 @@ function speak(text, l, btn) {
     speechSynthesis.speak(u);
   } catch (e) { toast('発音を再生できませんでした'); }
 }
+// Naver韓国語辞書の検索結果ページ
+const naverUrl = w => 'https://korean.dict.naver.com/kojadict/#/search?query=' + encodeURIComponent(String(w || '').trim());
+const DICT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M9 8h6M9 12h4"/></svg>';
 const SPK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const all = () => [...words.values()];
 const pool = () => all().filter(w => lang === 'all' || okLang(w.lang) === lang);
@@ -294,6 +297,7 @@ function showHit(w) {
   $('#hCount').textContent = w.lookups || 0;
   $('#hWhen').textContent = w.lastLookup ? `前回調べたのは ${ago(w.lastLookup)}` : '';
   $('#hSpeak').hidden = !canSpeak;
+  const hn = $('#hNaver'); hn.hidden = okLang(w.lang) !== 'ko'; if (!hn.hidden) hn.href = naverUrl(w.word);
   const done = counted === norm(w.word);
   const b = $('#hBump'); b.disabled = done; b.textContent = done ? '記録しました ✓' : '調べた ＋1';
 }
@@ -308,7 +312,7 @@ async function bumpCurrent() {
 /* ---------- 読みの自動入力（韓国語） ---------- */
 let readManual = false; // 読みを自分で書き換えたら、自動入力で上書きしない
 function readHint(w, r, manual) {
-  const url = 'https://korean.dict.naver.com/kojadict/#/search?query=' + encodeURIComponent(w);
+  const url = naverUrl(w);
   const head = manual ? `規則での計算結果: ${esc(r.text)}` : '発音の規則から自動入力しました（長音 ː は付きません）';
   return head + r.notes.map(n => `<br><span class="warn">※ ${esc(n)}</span>`).join('') +
     `<br><a href="${esc(url)}" target="_blank" rel="noopener">Naver韓国語辞書で確認 ↗</a>`;
@@ -413,11 +417,14 @@ function renderList() {
         <span class="rm">${w.reading ? `<small>${esc(w.reading)}</small>` : ''}${w.meaning ? esc(w.meaning) : '<i>意味未入力</i>'}</span>
         <span class="badge${(w.lookups || 0) >= 3 ? ' hot' : ''}">${w.lookups || 0}<small>回</small></span>
       </button>
-      ${canSpeak ? `<button class="spk" data-id="${esc(w.id)}" aria-label="${esc(w.word)} の発音を再生">${SPK_ICON}</button>` : ''}
+      <div class="racts">
+        ${okLang(w.lang) === 'ko' ? `<a class="spk" href="${esc(naverUrl(w.word))}" target="_blank" rel="noopener" aria-label="${esc(w.word)} をNaver辞書で開く" title="Naver辞書で開く">${DICT_ICON}</a>` : ''}
+        ${canSpeak ? `<button class="spk" data-id="${esc(w.id)}" aria-label="${esc(w.word)} の発音を再生" title="発音を再生">${SPK_ICON}</button>` : ''}
+      </div>
     </div>`).join('') : `<p class="empty">${loaded ? (P.length ? '見つかりません' : 'まだ単語がありません。「調べる」から登録してください') : '読み込み中…'}</p>`;
 }
 $('#rows').addEventListener('click', e => {
-  const s = e.target.closest('.spk');
+  const s = e.target.closest('button.spk');
   if (s) { const w = words.get(s.dataset.id); if (w) speak(w.word, w.lang, s); return; }
   const b = e.target.closest('.rmain'); if (b) openSheet(b.dataset.id);
 });
@@ -439,7 +446,8 @@ function openSheet(id) {
   editId = id; editLang = okLang(w.lang);
   $('#eWord').value = w.word || ''; $('#eMean').value = w.meaning || ''; $('#eRead').value = w.reading || ''; $('#eNote').value = w.note || '';
   $('#eMast').checked = !!w.mastered; setPressed($('#eLang'), editLang);
-  $('#eSpeak').hidden = !canSpeak; $('#eReadHint').hidden = true; disarm(); sheetCount();
+  $('#eSpeak').hidden = !canSpeak; $('#eReadHint').hidden = true;
+  const en = $('#eNaver'); en.hidden = editLang !== 'ko'; if (!en.hidden) en.href = naverUrl(w.word); disarm(); sheetCount();
   if (!sheet.open) sheet.showModal();
 }
 function sheetCount() {
@@ -449,7 +457,9 @@ function sheetCount() {
   $('#eStat').textContent = `登録 ${ago(w.created)}・学習で わかった ${w.ok || 0} ／ まだ ${w.ng || 0}`;
 }
 function disarm() { clearTimeout(delArm); delArm = 0; const b = $('#eDel'); b.classList.remove('warn'); b.textContent = '削除'; }
-$('#eLang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { editLang = b.dataset.l; setPressed($('#eLang'), editLang); } });
+function eNaverSync() { const en = $('#eNaver'), w = $('#eWord').value.trim(); en.hidden = editLang !== 'ko' || !w; if (!en.hidden) en.href = naverUrl(w); }
+$('#eLang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { editLang = b.dataset.l; setPressed($('#eLang'), editLang); eNaverSync(); } });
+$('#eWord').addEventListener('input', eNaverSync);
 $('#eMinus').addEventListener('click', () => { const w = words.get(editId); if (w && w.lookups > 0) bump(editId, -1); });
 $('#ePlus').addEventListener('click', () => { if (words.get(editId)) bump(editId, 1); });
 $('#eSpeak').addEventListener('click', () => speak($('#eWord').value.trim(), editLang));

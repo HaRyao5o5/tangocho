@@ -10,6 +10,7 @@ input,select,textarea{font-size:16px;background:var(--bg);border:1.5px solid var
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--ind2) 55%,transparent);outline-offset:1px}
 button{cursor:pointer;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);padding:0 16px;font-weight:500}
 button.pri{background:var(--red);border-color:var(--red);color:#fff}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);font-weight:500;color:inherit;text-decoration:none}
 button.ind{background:var(--ind2);border-color:var(--ind2);color:var(--bg)}
 button:disabled{opacity:.55;cursor:default}
 .mute{color:var(--mute)}
@@ -112,6 +113,7 @@ textarea{min-height:64px;resize:vertical}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--line)}
 .rmain{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:10px 4px;min-height:58px;font-weight:400}
 .rmain:hover{background:var(--soft)}
+.racts{display:flex;justify-content:flex-end;min-width:92px}
 .spk{width:44px;height:44px;padding:0;margin-left:2px;border:0;border-radius:50%;background:none;color:var(--ind2);display:grid;place-items:center}
 .spk svg{width:22px;height:22px}
 .spk:hover{background:var(--soft)}
