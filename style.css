@@ -109,8 +109,13 @@ textarea{min-height:64px;resize:vertical}
 .lhead input{flex:1 1 200px}
 .lhead select{flex:0 1 190px;width:auto}
 #rows{border-top:1px solid var(--line)}
-.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 4px;min-height:58px;font-weight:400}
-.row:hover{background:var(--soft)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--line)}
+.rmain{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:10px 4px;min-height:58px;font-weight:400}
+.rmain:hover{background:var(--soft)}
+.spk{width:44px;height:44px;padding:0;margin-left:2px;border:0;border-radius:50%;background:none;color:var(--ind2);display:grid;place-items:center}
+.spk svg{width:22px;height:22px}
+.spk:hover{background:var(--soft)}
+.spk.on{background:var(--ind2);color:var(--bg)}
 .rw{font-size:21px;overflow-wrap:anywhere;line-height:1.25}
 .rm{font-size:15px;line-height:1.4}
 .rm small{display:block;color:var(--mute);font-size:13px}

@@ -52,18 +52,25 @@ function ago(t) {
   if (d < 86400 * 30) return Math.floor(d / 86400) + '日前';
   const x = new Date(t); return `${x.getFullYear()}/${x.getMonth() + 1}/${x.getDate()}`;
 }
-function speak(text, l) {
+let speakingBtn = null;
+function speak(text, l, btn) {
   if (!canSpeak || !text) return;
   try {
     speechSynthesis.cancel();
+    if (speakingBtn) speakingBtn.classList.remove('on');
     const u = new SpeechSynthesisUtterance(text);
     u.lang = l === 'zh' ? 'zh-CN' : 'ko-KR';
     const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.replace('_', '-').startsWith(u.lang.slice(0, 2)));
     if (v) u.voice = v;
     u.rate = 0.9;
+    if (btn) { // 再生中はボタンの色を変える
+      speakingBtn = btn; btn.classList.add('on');
+      u.onend = u.onerror = () => { btn.classList.remove('on'); if (speakingBtn === btn) speakingBtn = null; };
+    }
     speechSynthesis.speak(u);
   } catch (e) { toast('発音を再生できませんでした'); }
 }
+const SPK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const all = () => [...words.values()];
 const pool = () => all().filter(w => lang === 'all' || okLang(w.lang) === lang);
 const findWord = s => { const n = norm(s); return n ? all().find(w => norm(w.word) === n) : null; };
@@ -400,13 +407,20 @@ function renderList() {
   const P = pool(), L = listed();
   $('#sum').innerHTML = loaded || P.length ? `<div><b>${P.length}</b>単語</div><div><b>${P.reduce((s, w) => s + (w.lookups || 0), 0)}</b>調べた回数</div><div><b>${P.filter(w => w.mastered).length}</b>覚えた</div>` : '';
   $('#rows').innerHTML = L.length ? L.map(w => `
-    <button class="row${w.mastered ? ' done' : ''}" data-id="${esc(w.id)}">
-      <span class="rw" lang="${esc(okLang(w.lang))}">${esc(w.word)}</span>
-      <span class="rm">${w.reading ? `<small>${esc(w.reading)}</small>` : ''}${w.meaning ? esc(w.meaning) : '<i>意味未入力</i>'}</span>
-      <span class="badge${(w.lookups || 0) >= 3 ? ' hot' : ''}">${w.lookups || 0}<small>回</small></span>
-    </button>`).join('') : `<p class="empty">${loaded ? (P.length ? '見つかりません' : 'まだ単語がありません。「調べる」から登録してください') : '読み込み中…'}</p>`;
+    <div class="row${w.mastered ? ' done' : ''}">
+      <button class="rmain" data-id="${esc(w.id)}">
+        <span class="rw" lang="${esc(okLang(w.lang))}">${esc(w.word)}</span>
+        <span class="rm">${w.reading ? `<small>${esc(w.reading)}</small>` : ''}${w.meaning ? esc(w.meaning) : '<i>意味未入力</i>'}</span>
+        <span class="badge${(w.lookups || 0) >= 3 ? ' hot' : ''}">${w.lookups || 0}<small>回</small></span>
+      </button>
+      ${canSpeak ? `<button class="spk" data-id="${esc(w.id)}" aria-label="${esc(w.word)} の発音を再生">${SPK_ICON}</button>` : ''}
+    </div>`).join('') : `<p class="empty">${loaded ? (P.length ? '見つかりません' : 'まだ単語がありません。「調べる」から登録してください') : '読み込み中…'}</p>`;
 }
-$('#rows').addEventListener('click', e => { const b = e.target.closest('.row'); if (b) openSheet(b.dataset.id); });
+$('#rows').addEventListener('click', e => {
+  const s = e.target.closest('.spk');
+  if (s) { const w = words.get(s.dataset.id); if (w) speak(w.word, w.lang, s); return; }
+  const b = e.target.closest('.rmain'); if (b) openSheet(b.dataset.id);
+});
 $('#lf').addEventListener('input', renderList);
 $('#sortBy').addEventListener('change', renderList);
 $('#copyTsv').addEventListener('click', async () => {
