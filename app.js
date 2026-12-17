@@ -21,7 +21,7 @@ const sb = (cfg.supabaseUrl && cfg.supabaseKey && window.supabase)
 
 let user = null, channel = null, words = new Map(), loaded = false;
 let lang = 'all', tab = 'look', newLang = 'ko', editLang = 'ko', editId = null;
-let counted = '', cur = null, shown = false, lastId = null, sess = {n: 0, ok: 0};
+let counted = '', cur = null, shown = false;
 let authMode = 'login'; // login | signup | reset | newpass
 const pending = new Set();
 
@@ -82,7 +82,8 @@ function setPressed(box, l) { box.querySelectorAll('button').forEach(b => b.setA
 /* ---------- データ（Supabase） ---------- */
 const fromRow = r => ({
   id: r.id, word: r.word, lang: okLang(r.lang), reading: r.reading || '', meaning: r.meaning || '', note: r.note || '',
-  lookups: r.lookups || 0, ok: r.ok || 0, ng: r.ng || 0, mastered: !!r.mastered,
+  lookups: r.lookups || 0, ok: r.ok || 0, ng: r.ng || 0, mastered: !!r.mastered, level: r.level || 0,
+  lastReview: Date.parse(r.last_review) || 0,
   created: Date.parse(r.created_at) || 0, lastLookup: Date.parse(r.last_lookup) || 0
 });
 const cacheKey = () => user ? 'tangocho.words.' + user.id : '';
@@ -144,13 +145,14 @@ const bump = (id, delta) => run(id, async () => {
   const {data, error} = await sb.rpc('bump_lookup', {word_id: id, delta});
   if (error) throw error;
   const w = words.get(id);
-  if (w && typeof data === 'number') { words.set(id, {...w, lookups: data, lastLookup: delta > 0 ? Date.now() : w.lastLookup}); saveCache(); renderAll(); }
+  // 調べた＝忘れていた合図なので、覚え度を0に戻し「覚えた」も外す（DB側の bump_lookup も同じ処理）
+  if (w && typeof data === 'number') { words.set(id, delta > 0 ? {...w, lookups: data, lastLookup: Date.now(), level: 0, mastered: false} : {...w, lookups: data}); saveCache(); renderAll(); }
 });
 const gradeWord = (id, correct) => run(id, async () => {
   const {error} = await sb.rpc('grade_word', {word_id: id, correct});
   if (error) throw error;
   const w = words.get(id);
-  if (w) { words.set(id, {...w, ok: w.ok + (correct ? 1 : 0), ng: w.ng + (correct ? 0 : 1)}); saveCache(); }
+  if (w) { words.set(id, {...w, ok: w.ok + (correct ? 1 : 0), ng: w.ng + (correct ? 0 : 1), level: correct ? Math.min(5, (w.level | 0) + 1) : 0, lastReview: Date.now()}); saveCache(); }
 });
 const removeWord = id => run(id, async () => {
   const {error} = await sb.from('words').delete().eq('id', id);
@@ -231,7 +233,7 @@ function handleSession(event, session) {
   const u = session && session.user;
   if (!u) {
     if (channel) { sb.removeChannel(channel); channel = null; }
-    user = null; words = new Map(); loaded = false; cur = null;
+    user = null; words = new Map(); loaded = false; cur = null; round = null;
     showAuth(); if (authMode === 'newpass') setAuthMode('login');
     return;
   }
@@ -258,7 +260,7 @@ $('#logout').addEventListener('click', async () => {
 function setTab(t) {
   tab = t; document.body.dataset.tab = t;
   document.querySelectorAll('nav.tabs button').forEach(b => { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  if (t === 'study' && !cur) pickNext();
+  if (t === 'study' && !round) startRound();
   if (t === 'look' && !wide.matches) q.focus({preventScroll: true});
 }
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.t); scrollTo(0, 0); }));
@@ -267,7 +269,7 @@ $('#langSeg').addEventListener('click', e => {
   lang = b.dataset.l; setPressed($('#langSeg'), lang);
   try { localStorage.setItem('tangocho.lang', lang); } catch (x) {}
   if (lang !== 'all' && !q.value.trim()) { newLang = lang; setPressed($('#nLang'), newLang); }
-  cur = null; renderAll(); if (tab === 'study') pickNext();
+  round = null; cur = null; renderAll(); if (tab === 'study') startRound();
 });
 
 /* ---------- 調べる ---------- */
@@ -488,39 +490,78 @@ $('#eDel').addEventListener('click', async () => {
 });
 
 /* ---------- 学習 ---------- */
-function studyPool() { const inc = $('#sAll').checked; return pool().filter(w => inc || !w.mastered); }
-function pickNext() {
-  const P = studyPool();
-  const C = P.length > 1 ? P.filter(w => w.id !== lastId) : P;
-  if (!C.length) { cur = null; shown = false; renderStudy(); return; }
-  // 調べた回数が多い・「まだ」が多い単語ほど出やすく、「わかった」が多いほど出にくい
-  const wt = C.map(w => (1 + (w.lookups || 0)) * (1 + (w.ng || 0)) / (1 + (w.ok || 0)));
-  let r = Math.random() * wt.reduce((a, b) => a + b, 0), i = 0;
-  while (i < C.length - 1 && (r -= wt[i]) > 0) i++;
-  cur = C[i].id; lastId = cur; shown = false; renderStudy();
+// 気まぐれに開いても使えるように、1回10枚の「ラウンド」で区切る。
+// 出る確率は「覚え度（最近の成績）」「最後に学習してからの日数」「調べた回数」で決める。
+const ROUND_SIZE = 10;
+const LEVEL_WEIGHT = [4, 2.5, 1.5, 0.8, 0.4, 0.2]; // 覚え度0〜5。覚えているほど出にくい
+function weight(w, now) {
+  const lv = Math.min(5, Math.max(0, w.level | 0));
+  const base = w.lastReview ? LEVEL_WEIGHT[lv] : 3;               // まだ一度も学習していない単語は高め
+  const days = Math.max(0, (now - (w.lastReview || w.created || now)) / 864e5);
+  const timeF = 1 + Math.min(days, 60) / 7;                         // 学習から1週間あくごとに出やすく（60日で頭打ち）
+  const lookF = 1 + Math.log2(1 + (w.lookups || 0));                // 調べた回数は効きすぎないように対数で
+  return base * timeF * lookF;
 }
-function renderStudy() {
-  const fc = $('#fc'), bt = $('#sBtns'), w = cur && words.get(cur);
-  $('#sProg').innerHTML = sess.n ? `<span>今回 ${sess.n}枚</span><span>わかった ${sess.ok}</span><span>まだ ${sess.n - sess.ok}</span>` : '';
-  if (!w) {
-    fc.innerHTML = `<div class="mute">${loaded ? (pool().length ? 'すべて「覚えた」になっています。<br>「覚えた単語も出す」にチェックすると復習できます。' : '出題できる単語がありません。<br>「調べる」から単語を登録してください。') : '読み込み中…'}</div>`;
-    bt.innerHTML = ''; return;
+function studyPool() { const inc = $('#sAll').checked; return pool().filter(w => inc || !w.mastered); }
+function sampleRound(list) {
+  const now = Date.now(), C = list.slice(), out = [];
+  while (C.length && out.length < ROUND_SIZE) {
+    const wt = C.map(w => weight(w, now));
+    let r = Math.random() * wt.reduce((a, b) => a + b, 0), i = 0;
+    while (i < C.length - 1 && (r -= wt[i]) > 0) i++;
+    out.push(C.splice(i, 1)[0].id);
   }
+  return out;
+}
+let round = null; // {ids, i, res: [{id, ok}]}
+function startRound(ids) {
+  ids = ids || sampleRound(studyPool());
+  round = ids.length ? {ids, i: 0, res: []} : null;
+  shown = false; syncCur(); renderStudy();
+}
+function syncCur() { cur = round && round.i < round.ids.length ? round.ids[round.i] : null; }
+function advance() {
+  if (!round) return;
+  round.i++;
+  while (round.i < round.ids.length && !words.get(round.ids[round.i])) round.i++; // 削除された単語は飛ばす
+  shown = false; syncCur(); renderStudy();
+}
+const dots = lv => '<span class="lv" aria-label="覚え度 ' + lv + '/5">' + [0, 1, 2, 3, 4].map(i => `<i class="${i < lv ? 'f' : ''}"></i>`).join('') + '</span>';
+function renderStudy() {
+  const fc = $('#fc'), bt = $('#sBtns'), pg = $('#sProg');
+  if (!round) {
+    pg.innerHTML = '';
+    fc.innerHTML = `<div class="mute">${loaded ? (pool().length ? 'すべて「覚えた」になっています。<br>「覚えた単語も出す」にチェックすると復習できます。' : '出題できる単語がありません。<br>「調べる」から単語を登録してください。') : '読み込み中…'}</div>`;
+    bt.innerHTML = loaded && studyPool().length ? '<button class="ind wide" id="sNext">始める</button>' : '';
+    return;
+  }
+  const total = round.ids.length;
+  if (round.i >= total) { // ラウンド終了
+    const okN = round.res.filter(r => r.ok).length;
+    const miss = round.res.filter(r => !r.ok).map(r => words.get(r.id)).filter(Boolean);
+    pg.innerHTML = `<div class="pbar"><span style="width:100%"></span></div>`;
+    fc.innerHTML = `<div class="sumr"><p class="big" style="font-size:44px">${okN}<small> / ${round.res.length}</small></p><p class="mute" style="margin:4px 0 0">わかった</p>
+      ${miss.length ? `<h3>まだだった単語</h3><div class="chips" style="justify-content:center">${miss.map(w => `<span class="chip"><b lang="${esc(okLang(w.lang))}">${esc(w.word)}</b> ${esc(w.meaning)}</span>`).join('')}</div>` : '<p style="margin:14px 0 0">全部わかりました</p>'}</div>`;
+    bt.innerHTML = `${miss.length ? '<button id="sRetry">まだの単語をもう一度</button>' : ''}<button class="ind${miss.length ? '' : ' wide'}" id="sNext">次の${ROUND_SIZE}枚</button>`;
+    return;
+  }
+  const w = words.get(cur); if (!w) { advance(); return; }
+  pg.innerHTML = `<div class="pbar"><span style="width:${round.i / total * 100}%"></span></div><span>${round.i + 1} / ${total}</span>`;
   const L = esc(okLang(w.lang)), m2w = $('#sDir').value === 'm2w';
   const meanTxt = w.meaning ? esc(w.meaning) : '（意味未入力）';
   const front = m2w ? `<p class="mean" style="font-size:26px">${meanTxt}</p>` : `<p class="big" lang="${L}">${esc(w.word)}</p>`;
   const back = m2w
     ? `<p class="big" lang="${L}">${esc(w.word)}</p>${w.reading ? `<p class="read">${esc(w.reading)}</p>` : ''}`
     : `${w.reading ? `<p class="read" style="margin-bottom:8px">${esc(w.reading)}</p>` : ''}<p class="mean">${meanTxt}</p>`;
-  fc.innerHTML = `<span class="cnt">${w.lookups || 0}回調べた</span>${front}${shown ? `<div class="ans">${back}${w.note ? `<p class="note">${esc(w.note)}</p>` : ''}</div>` : ''}`;
+  fc.innerHTML = `<span class="cnt">${dots(Math.min(5, w.level | 0))}${w.lookups || 0}回調べた</span>${front}${shown ? `<div class="ans">${back}${w.note ? `<p class="note">${esc(w.note)}</p>` : ''}</div>` : ''}`;
   bt.innerHTML = shown
     ? `<button id="sNg">まだ</button><button class="ind" id="sOk">わかった</button>${canSpeak ? '<button id="sSpk">発音</button>' : ''}<button id="sMast"${canSpeak ? '' : ' class="wide"'}>もう覚えた（出さない）</button>`
     : `<button class="ind wide" id="sShow">答えを見る</button>${canSpeak && !m2w ? '<button class="wide" id="sSpk">発音を聞く</button>' : ''}`;
 }
 function grade(correct) {
-  const w = cur && words.get(cur); if (!w) return;
-  sess.n++; if (correct) sess.ok++;
-  const id = cur; pickNext();
+  const w = cur && words.get(cur); if (!w || !round) return;
+  round.res.push({id: cur, ok: correct});
+  const id = cur; advance();
   gradeWord(id, correct);
 }
 $('#sBtns').addEventListener('click', async e => {
@@ -530,18 +571,21 @@ $('#sBtns').addEventListener('click', async e => {
   else if (b.id === 'sOk') grade(true);
   else if (b.id === 'sNg') grade(false);
   else if (b.id === 'sSpk' && w) speak(w.word, w.lang);
-  else if (b.id === 'sMast' && w) { const id = cur; pickNext(); if (await patchWord(id, {mastered: true})) toast(`「${w.word}」を覚えた単語にしました`); }
+  else if (b.id === 'sNext') startRound();
+  else if (b.id === 'sRetry' && round) startRound(round.res.filter(r => !r.ok).map(r => r.id).filter(id => words.get(id)));
+  else if (b.id === 'sMast' && w) { const id = cur; advance(); if (await patchWord(id, {mastered: true})) toast(`「${w.word}」を覚えた単語にしました`); }
 });
 $('#fc').addEventListener('click', () => { if (cur && !shown) { shown = true; renderStudy(); } });
 $('#sDir').addEventListener('change', () => { shown = false; renderStudy(); });
-$('#sAll').addEventListener('change', pickNext);
+$('#sAll').addEventListener('change', () => startRound());
 
 /* ---------- キーボード ---------- */
 addEventListener('keydown', e => {
   if ($('#app').hidden || sheet.open || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
   const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement && document.activeElement.tagName) || '');
   if (e.key === '/' && !inField) { e.preventDefault(); setTab('look'); q.focus(); q.select(); return; }
-  if (tab !== 'study' || inField || !cur) return;
+  if (tab !== 'study' || inField) return;
+  if (!cur) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startRound(); } return; }
   if (e.key === ' ' && !shown) { e.preventDefault(); shown = true; renderStudy(); }
   else if (shown && (e.key === 'ArrowRight' || e.key === 'k')) { e.preventDefault(); grade(true); }
   else if (shown && (e.key === 'ArrowLeft' || e.key === 'j')) { e.preventDefault(); grade(false); }
@@ -551,7 +595,7 @@ addEventListener('keydown', e => {
 function renderAll() {
   if ($('#app').hidden) return;
   renderLook(); renderList();
-  if (tab === 'study' || cur) { if (cur && !words.get(cur)) pickNext(); else renderStudy(); }
+  if (tab === 'study') { if (!round && loaded) startRound(); else if (cur && !words.get(cur)) advance(); else renderStudy(); }
   if (editId) sheetCount();
 }
 
